@@ -1,0 +1,134 @@
+/*
+ * fish-house —— 注入到 DSH index.html <head> 的样式。
+ *
+ * 两件事：
+ *   ① 桌面背景层（#fish-house-backdrop）：当前节点动画铺在 z-index:-1，落在所有在流内容之下；
+ *   ② 把 DSH 画布/侧栏表面半透明化，让背景视频透出来。
+ *
+ * 半透明化只改两个别名 token —— `--dsw-alias-bg-base`（画布）与
+ * `--dsw-specific-sidebar-fill`（侧栏）—— 理由同 dsh-video-skin：全应用的可视表面都引用这些
+ * 别名，覆盖别名 = 一次改到所有面板，不需要知道组件类名；自定义属性上的 !important 会压过
+ * 主题里的普通声明。刻意**不动** `--dsw-alias-bg-layer-1/2/3` 那些"抬起来的表面"
+ * （对话框/弹层/菜单/卡片/设置页）：它们要保持内核原生不透明，否则背后的正文会透进弹窗。
+ */
+
+/* 画布底色：视频还没解码出来时别闪白/闪黑。 */
+html[data-fishhouse="on"]:has(body[data-ds-dark-theme]) {
+  background-color: #0e1116 !important;
+}
+
+html[data-fishhouse="on"]:not(:has(body[data-ds-dark-theme])) {
+  background-color: #eef1f5 !important;
+}
+
+html[data-fishhouse="on"],
+html[data-fishhouse="on"] body {
+  /* 主题把不透明底色画在 body 上，不透明的话视频永远被盖住。 */
+  background-color: transparent !important;
+}
+
+/* 背景层：z-index:-1 让它落在所有在流内容之下（包括直接挂在 body 上的 portal），
+   不挡任何交互。 */
+#fish-house-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: #0e1116;
+}
+
+body:not([data-ds-dark-theme]) #fish-house-backdrop {
+  background: #eef1f5;
+}
+
+#fish-house-backdrop video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* 铺满整个界面：裁切而不是留黑边。 */
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  background: transparent;
+}
+
+/* 视频上的蒙版：把画面平均亮度往文字色那一端拉，保住可读性。 */
+#fish-house-veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+body:not([data-ds-dark-theme]) #fish-house-veil {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* 气泡：挂在 body 上、和背景层分开（背景层是 z-index:-1，气泡要浮在画布之上）。 */
+#fish-house-bubble {
+  position: fixed;
+  left: 50%;
+  bottom: 58px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  max-width: min(82vw, 560px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: #f6f3ec;
+  background: rgba(28, 27, 25, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(14px) saturate(1.1);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+#fish-house-bubble.fish-house-hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px);
+  pointer-events: none;
+}
+
+#fish-house-bubble span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 表面半透明化 —— 只动"画布"和"侧栏"。 */
+html[data-fishhouse="on"] body {
+  --dsw-alias-bg-base: rgba(255, 255, 255, 0.6) !important;
+  --dsw-specific-sidebar-fill: rgba(249, 250, 251, 0.66) !important;
+}
+
+html[data-fishhouse="on"] body[data-ds-dark-theme] {
+  --dsw-alias-bg-base: rgba(21, 21, 23, 0.2) !important;
+  --dsw-specific-sidebar-fill: rgba(27, 27, 28, 0.26) !important;
+}
+
+/* 置顶模式：把背景层提到最顶，盖住聊天窗口/按钮，视频完整呈现不被遮挡。
+   保留 pointer-events:none（鼠标仍能穿透），但聊天界面视觉上会被视频遮住；
+   气泡提到视频之上，保证「正在做什么」的提示仍可见。 */
+html[data-fishhouse-top="on"] #fish-house-backdrop {
+  z-index: 2147483646;
+}
+
+html[data-fishhouse-top="on"] #fish-house-bubble {
+  z-index: 2147483647;
+}
+
+/* reduced-motion 下不播背景视频（只剩蒙版+半透明表面，观感仍成立）。 */
+@media (prefers-reduced-motion: reduce) {
+  #fish-house-backdrop video {
+    display: none;
+  }
+}
