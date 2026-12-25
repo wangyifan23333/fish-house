@@ -277,7 +277,7 @@ export default {
 
     function pickEdge(outs) {
       if (outs.length === 1) return outs[0].to
-      return outs[0].to // 多分叉时默认第一条（模型会用 house_flow_goto 显式选）
+      return outs[0].to // 多分叉时默认第一条
     }
 
     function scheduleIdle(nodeId) {
@@ -407,7 +407,6 @@ export default {
     //   「我去睡会觉 / 我打算出门」→ 主人自己的动作，不切她的动画（否则她误跟着去睡觉）
     //   「你去睡觉 / 去睡觉」     → 对她说的（或无主语祈使句），才切她的动画
     // 整句出现主人自称且没有「你」时视为自述；两者都有时以吩咐为主。
-    // 更细腻的判断交给 AI 走 house_flow_goto 工具，这里只是词表级兜底。
     // 自述标记只在句首/标点后才算主语，避免「帮**我**查资料」这种吩咐被误判成自述
     const SELF_RE = /(^|[，。！？!?,.\s])(我|俺|咱|人家|本人|打算|准备)/
     const HER_RE = /(你|妳)/
@@ -510,54 +509,6 @@ export default {
       }
       if (!intentHit) onMessage(msg) // 只有没命中意图时才切「回消息」
       return false // 从不接管消息，只做动画切换
-    })
-
-    api.tool((where) => {
-      if (!enabled() || where.chat.kind === 'system') return []
-      const nodeList = flow.nodes.map((n) => `${n.id}(${n.label})`).join('、')
-      return [
-        api.defineTool({
-          name: 'house_flow_goto',
-          description: `把桌面「小屋壁纸」里的她切到某个动作动画（发呆/回消息/画画/看书/看电脑/看窗/睡觉/梦游/空房间等）。想换动作、开始做事或休息时调用。可用节点：${nodeList}。`,
-          properties: {
-            node_id: { type: 'string', description: '要切换到的节点 id，例如 draw、read、computer、window、sleep、idle、phone' },
-            bubble: { type: 'string', description: '可选：壁纸气泡里显示的一句话，20 字以内' },
-          },
-          required: ['node_id'],
-          execute: async ({ node_id, bubble }) => {
-            const id = String(node_id || '').trim()
-            const r = gotoTarget(id)
-            if (r.ok && bubble) setBubble(String(bubble), 3)
-            return r
-          },
-        }),
-        api.defineTool({
-          name: 'house_activity',
-          description: '设置小屋壁纸底部的活动气泡，告诉用户她正在做什么（如「帮主人查资料」）。只在开始做某件事时更新。',
-          properties: {
-            text: { type: 'string', description: '气泡文案，20 字以内' },
-            ttl_seconds: { type: 'number', description: '可选：多少秒后消失，0 表示一直保留到下次更新' },
-          },
-          required: ['text'],
-          execute: async ({ text, ttl_seconds }) => {
-            const t = String(text || '').trim()
-            if (!t) return { ok: false, message: '气泡内容不能为空' }
-            setBubble(t, Number(ttl_seconds) || 0)
-            return { ok: true, message: `气泡已更新：${t}` }
-          },
-        }),
-      ]
-    })
-
-    api.rule(() => {
-      if (!enabled()) return ''
-      const brief = flow.nodes.map((n) => `${n.id}=${n.label}`).join('；')
-      return [
-        '你在主人桌面上有一张会动的「小屋壁纸」。',
-        `壁纸动画节点：${brief}。`,
-        '想切换动作/状态时调用 house_flow_goto(node_id=...)，例如画画就选 draw、看书选 read、看电脑选 computer、看窗选 window、睡觉选 sleep、发呆选 idle。开始做某件事时用 house_activity 把气泡写成正在做的事。',
-        '分清主语：主人自述自己在做什么（如「我去睡了」「我出门了」）不是让你切同样的动作，只有主人吩咐你、或你自己决定要做某件事时才切换。',
-      ]
     })
 
     api.context(({ chat }) => {
